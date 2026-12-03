@@ -1,0 +1,51 @@
+# Приклад конфігурації для: reeng run --repo <шлях> --config config.toml --out <каталог>
+# Ключі й токени беруться зі змінних середовища; у файлі їх зберігати не слід.
+
+kind = "refactor"          # refactor | modernize
+diff_examples = 40         # випадкових входів диференційного тестування (понад граничну фазу)
+
+[executor]                 # Виконавець змін (і Генератор тестів, якщо немає секції [testgen])
+model = "qwen2.5-coder:14b"
+base_url = "http://localhost:11434/v1"      # будь-який сервер із /chat/completions (Ollama, vLLM, хмара)
+# api_key_env = "OPENAI_API_KEY"
+temperature = 0.0
+seed = 0
+
+# [testgen]                # окрема модель для тестів (необов'язково)
+# model = "..."
+
+[judge]                    # LLM-суддя: ОБОВ'ЯЗКОВО інша модель, ніж у [executor]
+model = "llama3.1:8b"
+base_url = "http://localhost:11434/v1"
+
+[quality]
+provider = "proxy"         # proxy — локальний замінник за цикломатичною складністю; sonar — SonarQube Cloud
+threshold = 10             # для proxy: поріг складності
+
+# [sonar]                  # для provider = "sonar"; токен — у змінній SONAR_TOKEN
+# organization = "my-org"
+# project_key = "my-org_my-project"
+# sources = "src"
+
+[policy]                   # політика автономності (початкові значення, див. docs/model_spec.md)
+reject_below = 0.30
+deep_below = 0.65
+accept_base = 0.90
+accept_slope = 0.08
+max_auto_radius = 0.50
+
+[budget]                   # бюджети планувальника: вартість (тис. токенів), увага (рядки diff), апріорний ризик
+cost = 20
+attention = 200
+risk = 6
+
+[mutation]
+max_mutants = 30
+timeout = 60
+
+[review]
+channel = "file"           # file — файловий канал (reviews/<id>.md, вердикт у <id>.verdict); github — Pull Request
+dir = "reviews"
+# channel = "github"       # токен — у змінній GITHUB_TOKEN; віддалений репозиторій має містити гілку кампанії
+# repo = "user/fork"
+# base = "reeng/run/main"
