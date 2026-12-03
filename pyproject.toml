@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reeng"
+version = "0.1.0"
+description = "Мультиагентна система автоматизованого реінжинірингу коду з верифікацією якості (прототип до магістерської роботи)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "langgraph>=1.0",
+    "langgraph-checkpoint-sqlite>=2.0",
+    "networkx>=3.0",
+    "radon>=6.0",
+    "coverage>=7.0",
+    "hypothesis>=6.0",
+    "pydriller>=2.5",
+    "PyGithub>=2.0",
+    "requests>=2.31",
+    "pytest>=8.0",
+]
+
+[project.optional-dependencies]
+mutation = ["cosmic-ray>=8.3"]
+
+[project.scripts]
+reeng = "reeng.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:cacheprovider"
+markers = ["slow: повільні наскрізні тести (запускають вкладені pytest-процеси)"]
