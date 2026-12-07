@@ -63,6 +63,43 @@ def services_from_config(cfg: dict, out: Path) -> Services:
     )
 
 
+def _trace(name: str, state: dict, upd: dict, sec: float) -> None:
+    """Журнал ходу кампанії (``--verbose``): один рядок на вузол графа."""
+    cur = (upd.get("current") or state.get("current") or {}).get("symbol", "")
+    ev = upd.get("evidence") or {}
+    if name == "init":
+        b = upd.get("baseline", {})
+        msg = f"робоча копія створена; базові тести проєкту: {b.get('passed', 0)} пройшло"
+    elif name == "analyze":
+        msg = f"кандидатів на зміну: {len(upd['candidates'])}; технічний борг: {upd['debt_before']} хв"
+    elif name == "plan":
+        msg = f"у план узято змін: {len(upd['plan'])}; очікувана вигода: {upd['plan_info']['benefit']} хв"
+    elif name == "pick":
+        msg = cur if upd.get("current") else "черга порожня"
+    elif name == "gen_tests":
+        sn = upd.get("safety") or {}
+        msg = f"страхувальних тестів: {sn.get('n_tests', 0)}; мутаційна оцінка: {sn.get('mutation_score')}"
+    elif name == "propose":
+        p = upd.get("patch")
+        msg = f"пропозиція зміни: {p['diff_lines']} рядків diff" if p else "пропозицію відхилено"
+    elif name == "verify":
+        msg = (f"тести проєкту: {'так' if ev.get('tests_ok') else 'ні'}; мутації: {ev.get('mutation_score')}; "
+               f"диференційне: {ev.get('diff_status')} ({ev.get('diff_examples')} входів); суддя: {ev.get('judge_score')}"
+               f"\n{'':21}→ індекс довіри T={upd['trust']:.2f}, маршрут {upd['route']}")
+    elif name == "open_review":
+        msg = "запит до людини створено; кампанія зупиняється до вердикту"
+    elif name == "await_review":
+        msg = f"вердикт людини отримано: {'прийняти' if (upd.get('verdict') or {}).get('merge') else 'відхилити'}; кампанія відновлена з контрольної точки"
+    elif name == "accept":
+        msg = f"зміну прийнято; тести проєкту після зміни: {upd['baseline']['passed']} пройшло"
+    elif name == "reject":
+        why = (state.get("reasons") or ["—"])[0]
+        msg = f"зміну відхилено: {why}"
+    else:
+        msg = "підсумковий звіт записано в run/report.json"
+    print(f"[{sec:5.1f} с] {name:<12} {msg}", flush=True)
+
+
 def _print_result(res: dict) -> None:
     print(f"\nстатус: {res['status']}")
     if res["status"] == "awaiting_review":
@@ -89,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("demo", help="демонстрація на examples/toy_shop зі скриптованими «моделями»")
     d.add_argument("--repo", type=Path, default=None, help="шлях до toy_shop (за замовчуванням — з репозиторію)")
     d.add_argument("--out", type=Path, default=Path("reeng_demo_out"))
+    d.add_argument("--verbose", action="store_true", help="показувати хід кампанії по вузлах графа")
     r = sub.add_parser("run", help="кампанія на реальному репозиторії за конфігурацією TOML")
     r.add_argument("--repo", type=Path, required=True)
     r.add_argument("--config", type=Path, required=True)
@@ -105,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
         repo = a.repo or Path(__file__).resolve().parents[2] / "examples" / "toy_shop"
         if a.out.exists():
             shutil.rmtree(a.out)
-        _print_result(run_demo(repo, a.out))
+        _print_result(run_demo(repo, a.out, trace=_trace if a.verbose else None))
         return 0
     cfg = tomllib.loads(Path(a.config).read_text(encoding="utf-8"))
     svc = services_from_config(cfg, a.out)

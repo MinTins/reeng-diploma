@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import ast
+import functools
 import json
 import operator
 import shutil
@@ -51,6 +52,7 @@ class Services:
     kind: str = "refactor"
     diff_examples: int = 40
     test_timeout: float = 120.0
+    trace: Any = None  # необов'язкова функція (вузол, стан, оновлення, секунди) для журналу ходу кампанії
 
 
 def _merge_usage(a: dict | None, b: dict | None) -> dict:
@@ -171,6 +173,20 @@ def _delta(role: str, model: Any, before: tuple[int, int, int] | None) -> dict:
 
 
 # ------------------------------------------------------------------ граф
+
+def _traced(svc: Services, name: str, fn):
+    """Обгортка вузла: після виконання викликає svc.trace (якщо задано), щоб показати хід кампанії."""
+    if svc.trace is None:
+        return fn
+
+    @functools.wraps(fn)
+    def wrapper(state):
+        t0 = time.monotonic()
+        upd = fn(state)
+        svc.trace(name, state, upd, time.monotonic() - t0)
+        return upd
+    return wrapper
+
 
 def build_graph(svc: Services, checkpointer=None):
     def init(state: CampaignState) -> dict:
@@ -325,7 +341,7 @@ def build_graph(svc: Services, checkpointer=None):
     for name, fn in [("init", init), ("analyze", analyze), ("plan", plan), ("pick", pick), ("gen_tests", gen_tests),
                      ("propose", propose), ("verify", verify), ("open_review", open_review),
                      ("await_review", await_review), ("accept", accept), ("reject", reject), ("finalize", finalize)]:
-        g.add_node(name, fn)
+        g.add_node(name, _traced(svc, name, fn))
     g.add_edge(START, "init")
     g.add_conditional_edges("init", lambda s: "end" if s.get("summary", {}).get("error") else "analyze",
                             {"end": END, "analyze": "analyze"})

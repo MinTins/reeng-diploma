@@ -176,12 +176,13 @@ def scripted_services(review: ReviewChannel) -> Services:
     )
 
 
-def run_demo(repo: Path, out: Path, *, auto_verdict: str | None = "merge") -> dict:
+def run_demo(repo: Path, out: Path, *, auto_verdict: str | None = "merge", trace=None) -> dict:
     """Запускає демонстрацію. Якщо є зміна для людини, зупиняється, потім (за auto_verdict) дописує вердикт
     і відновлює кампанію з контрольної точки новим об'єктом графа — так перевіряється стійкість до перезапуску."""
     out = Path(out)
     channel = FileReviewChannel(out / "reviews")
     svc = scripted_services(channel)
+    svc.trace = trace
     first = run_campaign(repo, out / "run", svc, wait=False)
     if first["status"] != "awaiting_review" or auto_verdict is None:
         return first
@@ -189,4 +190,5 @@ def run_demo(repo: Path, out: Path, *, auto_verdict: str | None = "merge") -> di
     (out / "reviews" / f"{handle}.verdict").write_text(auto_verdict + "\nдемонстрація: вердикт записано автоматично\n",
                                                      encoding="utf-8")
     svc2 = scripted_services(FileReviewChannel(out / "reviews"))
+    svc2.trace = trace
     return resume_campaign(out / "run", svc2, wait=False)
